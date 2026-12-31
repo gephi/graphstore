@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.function.Predicate;
 import org.gephi.graph.api.DirectedSubgraph;
 import org.gephi.graph.api.Edge;
+import org.gephi.graph.api.Element;
 import org.gephi.graph.api.Graph;
 import org.gephi.graph.api.GraphView;
 import org.gephi.graph.api.Interval;
@@ -540,6 +541,16 @@ public class GraphViewImpl implements GraphView {
 
     public boolean containsEdge(final Edge edge) {
         return edgeBitVector.get(edge.getStoreId());
+    }
+
+    // Like containsNode and containsEdge, but reads the store id once and is false for an element removed meanwhile
+    boolean containsElement(final Element element) {
+        if (element instanceof Node) {
+            int storeId = ((NodeImpl) element).getStoreId();
+            return storeId != NodeStore.NULL_ID && (!nodeView || nodeBitVector.get(storeId));
+        }
+        int storeId = ((EdgeImpl) element).getStoreId();
+        return storeId != EdgeStore.NULL_ID && edgeBitVector.get(storeId);
     }
 
     public void intersection(final GraphViewImpl otherView) {
