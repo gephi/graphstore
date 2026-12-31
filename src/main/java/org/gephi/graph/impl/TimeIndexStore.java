@@ -111,9 +111,7 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
 
                 if (!viewIndexes.isEmpty()) {
                     for (Entry<GraphView, TimeIndexImpl> entry : viewIndexes.entrySet()) {
-                        GraphViewImpl graphView = (GraphViewImpl) entry.getKey();
-                        boolean node = element instanceof Node;
-                        if (node ? graphView.containsNode((Node) element) : graphView.containsEdge((Edge) element)) {
+                        if (((GraphViewImpl) entry.getKey()).containsElement(element)) {
                             entry.getValue().add(timeIndex, element);
                         }
                     }
@@ -170,9 +168,7 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
                 if (!viewIndexes.isEmpty()) {
                     for (Entry<GraphView, TimeIndexImpl> entry : viewIndexes.entrySet()) {
                         // Reads the view directly, the graph lock can't be taken while holding the table lock
-                        GraphViewImpl graphView = (GraphViewImpl) entry.getKey();
-                        boolean node = element instanceof Node;
-                        if (node ? graphView.containsNode((Node) element) : graphView.containsEdge((Edge) element)) {
+                        if (((GraphViewImpl) entry.getKey()).containsElement(element)) {
                             entry.getValue().remove(timeIndex, element);
                         }
                     }
@@ -246,10 +242,11 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
     }
 
     public void index(Element element) {
-        synchronized (element) {
-            S timeSet = getTimeSet(element);
-            lock();
-            try {
+        lock();
+        try {
+            // Writers change time sets and maps in place under the attributes monitor
+            synchronized (((ElementImpl) element).attributes) {
+                S timeSet = getTimeSet(element);
                 if (timeSet != null) {
                     add(timeSet, element);
                 }
@@ -259,17 +256,17 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
                         add(dynamicValue);
                     }
                 }
-            } finally {
-                unlock();
             }
+        } finally {
+            unlock();
         }
     }
 
     public void clear(Element element) {
-        synchronized (element) {
-            S timeSet = getTimeSet(element);
-            lock();
-            try {
+        lock();
+        try {
+            synchronized (((ElementImpl) element).attributes) {
+                S timeSet = getTimeSet(element);
                 if (timeSet != null) {
                     remove(timeSet, element);
                 }
@@ -279,9 +276,9 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
                         remove((M) dynamicValue);
                     }
                 }
-            } finally {
-                unlock();
             }
+        } finally {
+            unlock();
         }
     }
 
@@ -409,9 +406,8 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
                     try {
                         while (iterator.hasNext()) {
                             Element element = iterator.next();
-                            S set = getTimeSet(element);
-                            if (set != null) {
-                                K[] ts = set.toArray();
+                            K[] ts = getTimes(element);
+                            if (ts != null) {
                                 int tsLength = ts.length;
                                 for (int i = 0; i < tsLength; i++) {
                                     Integer timestamp = timeSortedMap.get(ts[i]);
@@ -443,9 +439,8 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
         try {
             TimeIndexImpl viewIndex = viewIndexes.get(view);
             if (viewIndex != null) {
-                S set = getTimeSet(element);
-                if (set != null) {
-                    K[] ts = set.toArray();
+                K[] ts = getTimes(element);
+                if (ts != null) {
                     int tsLength = ts.length;
                     for (int i = 0; i < tsLength; i++) {
                         Integer timestampIndex = timeSortedMap.get(ts[i]);
@@ -468,9 +463,8 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
         try {
             TimeIndexImpl viewIndex = viewIndexes.get(view);
             if (viewIndex != null) {
-                S set = getTimeSet(element);
-                if (set != null) {
-                    K[] ts = set.toArray();
+                K[] ts = getTimes(element);
+                if (ts != null) {
                     int tsLength = ts.length;
                     for (int i = 0; i < tsLength; i++) {
                         Integer timestampIndex = timeSortedMap.get(ts[i]);
@@ -502,6 +496,14 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
 
     public boolean hasIndex() {
         return mainIndex != null;
+    }
+
+    // Copies the times of the element's time set under the attributes monitor, writers change the set in place
+    private K[] getTimes(Element element) {
+        synchronized (((ElementImpl) element).attributes) {
+            S set = getTimeSet(element);
+            return set != null ? set.toArray() : null;
+        }
     }
 
     private S getTimeSet(Element element) {

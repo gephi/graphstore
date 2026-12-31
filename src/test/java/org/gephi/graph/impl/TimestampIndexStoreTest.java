@@ -23,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.gephi.graph.api.Column;
 import org.gephi.graph.api.Graph;
 import org.gephi.graph.api.GraphView;
@@ -841,6 +842,51 @@ public class TimestampIndexStoreTest {
         // index
         // clearInView previously threw ArrayIndexOutOfBoundsException
         store.clearInView(n1, view);
+    }
+
+    @Test(timeOut = 30000)
+    public void testTimeSettersDuringNodeAddAndRemove() throws Exception {
+        GraphModelImpl graphModel = new GraphModelImpl();
+        GraphStore graphStore = graphModel.store;
+        Column column = graphModel.getNodeTable().addColumn("weight", TimestampDoubleMap.class);
+        Node node = graphStore.factory.newNode("1");
+        graphStore.addNode(node);
+        GraphView view = graphModel.createView();
+        Graph viewGraph = graphModel.getGraph(view);
+        // Creates the view's time index
+        graphModel.getTimeBounds(view);
+
+        // Changing a node's times while another thread adds and removes it makes neither throw
+        AtomicBoolean done = new AtomicBoolean();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> times = executor.submit(() -> {
+                while (!done.get()) {
+                    node.addTimestamp(1.0);
+                    node.addTimestamp(2.0);
+                    node.setAttribute(column, 1.0, 1.0);
+                    node.setAttribute(column, 2.0, 3.0);
+                    node.removeAttribute(column, 1.0);
+                    node.removeAttribute(column, 3.0);
+                    node.removeTimestamp(1.0);
+                    node.removeTimestamp(2.0);
+                }
+            });
+            try {
+                for (int i = 0; i < 20000; i++) {
+                    graphStore.removeNode(node);
+                    graphStore.addNode(node);
+                    viewGraph.addNode(node);
+                    viewGraph.removeNode(node);
+                }
+            } finally {
+                done.set(true);
+            }
+            times.get(10, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+        Assert.assertEquals(graphStore.getNodes().toArray(), new Node[] { node });
     }
 
     // UTILITY

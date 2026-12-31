@@ -147,7 +147,7 @@ public class IndexStore<T extends Element> {
             synchronized (viewIndexes) {
                 for (Entry<GraphView, IndexImpl<T>> entry : viewIndexes.entrySet()) {
                     // Reads the view directly, the graph lock can't be taken while holding the monitor
-                    if (inView((GraphViewImpl) entry.getKey(), element)) {
+                    if (((GraphViewImpl) entry.getKey()).containsElement(element)) {
                         entry.getValue().set(column, oldValue, value, element);
                     }
                 }
@@ -155,16 +155,6 @@ public class IndexStore<T extends Element> {
         }
 
         return value;
-    }
-
-    // Like containsNode and containsEdge, but reads the store id once as the element can be removed meanwhile
-    private static boolean inView(GraphViewImpl view, Element element) {
-        if (element instanceof Node) {
-            int storeId = ((NodeImpl) element).getStoreId();
-            return storeId != NodeStore.NULL_ID && (!view.nodeView || view.nodeBitVector.get(storeId));
-        }
-        int storeId = ((EdgeImpl) element).getStoreId();
-        return storeId != EdgeStore.NULL_ID && view.edgeBitVector.get(storeId);
     }
 
     public void clear(T element) {
