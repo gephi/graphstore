@@ -668,7 +668,7 @@ public abstract class ElementImpl implements Element {
         if (!(view instanceof GraphViewImpl)) {
             throw new IllegalArgumentException("The view is not from this implementation");
         }
-        // Lock-free: callers may hold the table lock or the element monitor
+        // Lock-free: callers may hold the table lock
         GraphViewImpl viewImpl = (GraphViewImpl) view;
         if (viewImpl.isDestroyed() || (graphStore != null && viewImpl.graphStore != graphStore)) {
             throw new IllegalArgumentException("The view doesn't exist");

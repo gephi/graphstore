@@ -81,13 +81,11 @@ public class EdgeImpl extends ElementImpl implements Edge {
 
     @Override
     public double getWeight() {
-        synchronized (this) {
-            Object weightObject = attributes.getAttribute(GraphStoreConfiguration.EDGE_WEIGHT_INDEX);
-            if (weightObject instanceof Double) {
-                return (Double) weightObject;
-            } else {
-                return getWeight(graphStore.getView());
-            }
+        Object weightObject = attributes.getAttribute(GraphStoreConfiguration.EDGE_WEIGHT_INDEX);
+        if (weightObject instanceof Double) {
+            return (Double) weightObject;
+        } else {
+            return getWeight(graphStore.getView());
         }
     }
 

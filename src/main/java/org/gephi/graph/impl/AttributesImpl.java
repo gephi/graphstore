@@ -15,6 +15,8 @@
  */
 package org.gephi.graph.impl;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Map;
 import org.gephi.graph.api.Column;
@@ -29,20 +31,24 @@ import org.gephi.graph.api.types.TimestampSet;
 
 public class AttributesImpl {
 
-    // Attributes
-    protected Object[] attributes;
+    private static final VarHandle ELEMENT = MethodHandles.arrayElementVarHandle(Object[].class);
+
+    // Attributes. getAttribute(int) reads without the monitor, so writers hold the monitor, store values with
+    // volatile semantics and replace the array when it grows
+    protected volatile Object[] attributes;
 
     public AttributesImpl(ColumnStore columnStore) {
         if (columnStore != null) {
             int length = columnStore.length;
             final ColumnImpl[] cols = columnStore.columns;
-            attributes = new Object[length];
+            Object[] values = new Object[length];
             for (int i = 0; i < length; i++) {
                 Column c = cols[i];
                 if (c != null && !c.isProperty()) {
-                    attributes[i] = c.getDefaultValue();
+                    values[i] = c.getDefaultValue();
                 }
             }
+            attributes = values;
         } else {
             attributes = new Object[GraphStoreConfiguration.EDGE_DEFAULT_COLUMNS];
         }
@@ -68,14 +74,8 @@ public class AttributesImpl {
     }
 
     public Object getAttribute(int index) {
-        Object res = null;
-        synchronized (this) {
-            if (index < attributes.length) {
-                res = attributes[index];
-            }
-        }
-
-        return res;
+        Object[] a = attributes;
+        return index < a.length ? ELEMENT.getVolatile(a, index) : null;
     }
 
     protected Object getAttribute(Column column, Object timeObject, Estimator estimator) {
@@ -128,7 +128,7 @@ public class AttributesImpl {
         synchronized (this) {
             checkColumnInStore(columnStore, column, index);
             Object oldValue = ensureSize(index);
-            attributes[index] = value;
+            ELEMENT.setVolatile(attributes, index, value);
             return oldValue;
         }
     }
@@ -149,7 +149,7 @@ public class AttributesImpl {
             } else {
                 oldValue = attributes[index];
             }
-            attributes[index] = value;
+            ELEMENT.setVolatile(attributes, index, value);
         }
         return oldValue;
     }
@@ -185,20 +185,20 @@ public class AttributesImpl {
         synchronized (this) {
             checkColumnInStore(columnStore, column, index);
             oldValue = ensureSize(index);
-            TimeMap dynamicValue;
-            if (oldValue == null) {
-                try {
-                    attributes[index] = dynamicValue = (TimeMap) column.getTypeClass().getDeclaredConstructor()
-                            .newInstance();
-                } catch (InstantiationException | IllegalAccessException | NoSuchMethodException
-                        | InvocationTargetException ex) {
-                    throw new RuntimeException(ex);
-                }
-            } else {
-                dynamicValue = (TimeMap) oldValue;
+            if (oldValue != null) {
+                return ((TimeMap) oldValue).put(timeObject, value);
             }
-
-            return dynamicValue.put(timeObject, value);
+            TimeMap dynamicValue;
+            try {
+                dynamicValue = (TimeMap) column.getTypeClass().getDeclaredConstructor().newInstance();
+            } catch (InstantiationException | IllegalAccessException | NoSuchMethodException
+                    | InvocationTargetException ex) {
+                throw new RuntimeException(ex);
+            }
+            // Filled before lock-free readers can see it
+            boolean res = dynamicValue.put(timeObject, value);
+            ELEMENT.setVolatile(attributes, index, dynamicValue);
+            return res;
         }
     }
 
@@ -206,21 +206,24 @@ public class AttributesImpl {
         boolean res;
         synchronized (this) {
             TimeSet timeSet = getTimeSet();
-            if (timeSet == null) {
+            if (timeSet != null) {
+                res = timeSet.add(timeObject);
+            } else {
                 if (timeObject instanceof Interval) {
                     timeSet = new IntervalSet();
                 } else {
                     timeSet = new TimestampSet();
                 }
+                // Filled before lock-free readers can see it
+                res = timeSet.add(timeObject);
                 int index = GraphStoreConfiguration.ELEMENT_TIMESET_INDEX;
                 if (index >= attributes.length) {
                     Object[] newArray = new Object[index + 1];
                     System.arraycopy(attributes, 0, newArray, 0, attributes.length);
                     attributes = newArray;
                 }
-                attributes[index] = timeSet;
+                ELEMENT.setVolatile(attributes, index, timeSet);
             }
-            res = timeSet.add(timeObject);
         }
         return res;
     }
