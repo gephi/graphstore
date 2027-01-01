@@ -295,7 +295,7 @@ public abstract class ElementImpl implements Element {
         updateIndex(column, null, isNewTime ? timeObject : null);
     }
 
-    private void updateIndex(Column column, Object oldValue, Object newValue) {
+    void updateIndex(Column column, Object oldValue, Object newValue) {
         // Update index
         if (isValid()) {
             ColumnStore columnStore = getColumnStore();

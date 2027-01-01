@@ -615,7 +615,7 @@ public class Serialization {
             writeDouble(out, GraphStoreConfiguration.DEFAULT_EDGE_WEIGHT);
         }
         writeBoolean(out, edge.isDirected());
-        serialize(out, edge.attributes.attributes);
+        serialize(out, edge.getAttributes());
         if (edge.properties != null) {
             out.write(EDGE_PROPERTIES);
             serializeEdgeProperties(out, edge.properties);
@@ -663,7 +663,7 @@ public class Serialization {
         NodeImpl target = model.store.nodeStore.get(targetNewId);
 
         EdgeImpl edge = (EdgeImpl) model.store.factory.newEdge(id, source, target, type, weight, directed);
-        edge.attributes.setBackingArray(attributes);
+        edge.setAttributesBackingArray(attributes);
         if (edge.properties != null) {
             edge.setEdgeProperties(properties);
         }

@@ -253,7 +253,7 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
                 if (timeSet != null) {
                     add(timeSet, element);
                 }
-                for (Object val : element.getAttributes()) {
+                for (Object val : ((ElementImpl) element).attributes.getBackingArray()) {
                     if (val instanceof TimeMap) {
                         TimeMap dynamicValue = (TimeMap) val;
                         add(dynamicValue);
@@ -273,7 +273,7 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
                 if (timeSet != null) {
                     remove(timeSet, element);
                 }
-                for (Object val : element.getAttributes()) {
+                for (Object val : ((ElementImpl) element).attributes.getBackingArray()) {
                     if (val instanceof TimeMap) {
                         TimeMap dynamicValue = (TimeMap) val;
                         remove((M) dynamicValue);
@@ -505,7 +505,7 @@ public abstract class TimeIndexStore<T extends Element, K, S extends TimeSet<K>,
     }
 
     private S getTimeSet(Element element) {
-        Object[] attributes = element.getAttributes();
+        Object[] attributes = ((ElementImpl) element).attributes.getBackingArray();
         if (GraphStoreConfiguration.ENABLE_ELEMENT_TIME_SET && GraphStoreConfiguration.ELEMENT_TIMESET_INDEX < attributes.length) {
             return (S) attributes[GraphStoreConfiguration.ELEMENT_TIMESET_INDEX];
         }

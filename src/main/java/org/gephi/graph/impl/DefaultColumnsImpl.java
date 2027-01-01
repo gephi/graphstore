@@ -21,11 +21,15 @@ public class DefaultColumnsImpl implements GraphModel.DefaultColumns {
     protected final ColumnImpl inDegreeColumn;
     protected final ColumnImpl outDegreeColumn;
     protected final ColumnImpl typeColumn;
+    // Null when the configuration has no weight column
+    protected final ColumnImpl edgeWeightColumn;
 
     public DefaultColumnsImpl(GraphStore store) {
         this.store = store;
         this.nodeDefaultColumns = new TableDefaultColumns<>(store.nodeTable);
         this.edgeDefaultColumns = new TableDefaultColumns<>(store.edgeTable);
+        this.edgeWeightColumn = store.configuration.isEdgeWeightColumn()
+                ? store.edgeTable.getColumn(GraphStoreConfiguration.EDGE_WEIGHT_INDEX) : null;
 
         degreeColumn = new ColumnImpl(store.nodeTable, GraphStoreConfiguration.NODE_DEGREE_COLUMN_ID, Integer.class,
                 "Degree", null, Origin.PROPERTY, false, true);
