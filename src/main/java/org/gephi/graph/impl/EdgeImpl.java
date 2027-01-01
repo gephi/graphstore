@@ -16,8 +16,11 @@
 package org.gephi.graph.impl;
 
 import static org.gephi.graph.impl.GraphStoreConfiguration.DEFAULT_DYNAMIC_EDGE_WEIGHT_WHEN_MISSING;
+import static org.gephi.graph.impl.GraphStoreConfiguration.DEFAULT_EDGE_WEIGHT;
 
 import java.awt.Color;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.Map;
 import org.gephi.graph.api.Column;
 import org.gephi.graph.api.Edge;
@@ -30,6 +33,17 @@ public class EdgeImpl extends ElementImpl implements Edge {
 
     // Const
     protected static final byte DIRECTED_BYTE = 1;
+    protected static final byte STATIC_WEIGHT_BYTE = 2;
+    private static final VarHandle WEIGHT;
+
+    static {
+        try {
+            WEIGHT = MethodHandles.lookup().findVarHandle(EdgeImpl.class, "weight", double.class);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
     // Final Data
     protected final NodeImpl source;
     protected final NodeImpl target;
@@ -47,7 +61,9 @@ public class EdgeImpl extends ElementImpl implements Edge {
     protected int parallelCount = 1;
     protected int parallelIndex;
     // Flags
-    protected byte flags;
+    protected final byte flags;
+    // Weight when it's static, a dynamic weight is in the attributes
+    protected volatile double weight;
     // Props
     protected final EdgePropertiesImpl properties;
 
@@ -56,13 +72,15 @@ public class EdgeImpl extends ElementImpl implements Edge {
         checkIdType(id);
         this.source = source;
         this.target = target;
-        this.flags = (byte) (directed ? 1 : 0);
         this.type = type;
         this.properties = graphStore == null || graphStore.configuration.isEnableEdgeProperties()
                 ? new EdgePropertiesImpl() : null;
+        byte edgeFlags = directed ? DIRECTED_BYTE : 0;
         if (graphStore == null || graphStore.configuration.getEdgeWeightType().equals(Double.class)) {
-            this.attributes.setAttribute(GraphStoreConfiguration.EDGE_WEIGHT_INDEX, weight);
+            edgeFlags |= STATIC_WEIGHT_BYTE;
+            this.weight = weight;
         }
+        this.flags = edgeFlags;
     }
 
     public EdgeImpl(Object id, NodeImpl source, NodeImpl target, int type, double weight, boolean directed) {
@@ -81,12 +99,10 @@ public class EdgeImpl extends ElementImpl implements Edge {
 
     @Override
     public double getWeight() {
-        Object weightObject = attributes.getAttribute(GraphStoreConfiguration.EDGE_WEIGHT_INDEX);
-        if (weightObject instanceof Double) {
-            return (Double) weightObject;
-        } else {
-            return getWeight(graphStore.getView());
+        if (hasStaticWeight()) {
+            return weight;
         }
+        return getWeight(graphStore.getView());
     }
 
     @Override
@@ -125,12 +141,10 @@ public class EdgeImpl extends ElementImpl implements Edge {
     @Override
     public double getWeight(GraphView view) {
         checkViewExist(view);
-        Column column = getColumnStore().getColumnByIndex(GraphStoreConfiguration.EDGE_WEIGHT_INDEX);
-        if (column.isDynamicAttribute()) {
-            return getWeight(view.getTimeInterval());
-        } else {
-            return (Double) attributes.getAttribute(column);
+        if (hasStaticWeight()) {
+            return weight;
         }
+        return getWeight(view.getTimeInterval());
     }
 
     @Override
@@ -171,6 +185,76 @@ public class EdgeImpl extends ElementImpl implements Edge {
 
         Column column = getColumnStore().getColumnByIndex(GraphStoreConfiguration.EDGE_WEIGHT_INDEX);
         setAttribute(column, weight);
+    }
+
+    @Override
+    public Object getAttribute(Column column) {
+        if (isStaticWeight(column)) {
+            checkColumn(column);
+            return weight;
+        }
+        return super.getAttribute(column);
+    }
+
+    // A null value sets the default weight
+    @Override
+    public void setAttribute(Column column, Object value) {
+        if (isStaticWeight(column)) {
+            checkColumn(column);
+            checkType(column, value);
+            setStaticWeight(column, value != null ? (Double) value : DEFAULT_EDGE_WEIGHT);
+        } else {
+            super.setAttribute(column, value);
+        }
+    }
+
+    // Sets the default weight
+    @Override
+    public Object removeAttribute(Column column) {
+        if (isStaticWeight(column)) {
+            checkColumn(column);
+            return setStaticWeight(column, DEFAULT_EDGE_WEIGHT);
+        }
+        return super.removeAttribute(column);
+    }
+
+    @Override
+    public Object[] getAttributes() {
+        Object[] values = attributes.getBackingArray();
+        if (hasStaticWeight() && values.length > GraphStoreConfiguration.EDGE_WEIGHT_INDEX) {
+            values = values.clone();
+            values[GraphStoreConfiguration.EDGE_WEIGHT_INDEX] = weight;
+        }
+        return values;
+    }
+
+    // Used by serialization, moves the static weight from the array to the field
+    protected void setAttributesBackingArray(Object[] values) {
+        if (hasStaticWeight() && values.length > GraphStoreConfiguration.EDGE_WEIGHT_INDEX) {
+            if (values[GraphStoreConfiguration.EDGE_WEIGHT_INDEX] instanceof Double) {
+                weight = (Double) values[GraphStoreConfiguration.EDGE_WEIGHT_INDEX];
+            }
+            values[GraphStoreConfiguration.EDGE_WEIGHT_INDEX] = null;
+        }
+        attributes.setBackingArray(values);
+    }
+
+    private Double setStaticWeight(Column column, double value) {
+        Double oldValue = (double) WEIGHT.getAndSet(this, value);
+        updateIndex(column, oldValue, value);
+        return oldValue;
+    }
+
+    private boolean hasStaticWeight() {
+        return (flags & STATIC_WEIGHT_BYTE) != 0;
+    }
+
+    // Compares the column itself, another column can take the weight's index once the weight column is removed
+    private boolean isStaticWeight(Column column) {
+        if (!hasStaticWeight() || column.getIndex() != GraphStoreConfiguration.EDGE_WEIGHT_INDEX) {
+            return false;
+        }
+        return graphStore == null || column == graphStore.defaultColumns.edgeWeightColumn;
     }
 
     public int getNextOutEdge() {

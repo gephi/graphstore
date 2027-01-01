@@ -53,6 +53,44 @@ public class EdgeImplTest {
     }
 
     @Test
+    public void testWeightColumnFollowsWeight() {
+        GraphStore graphStore = GraphGenerator.generateTinyGraphStore();
+        Edge e = graphStore.getEdge("0");
+        Column col = graphStore.edgeTable.getColumn("weight");
+        e.setWeight(42.0);
+        Assert.assertEquals(e.getAttribute(col), 42.0);
+        Assert.assertEquals(e.getAttribute("weight"), 42.0);
+        Assert.assertEquals(e.getAttributes()[col.getIndex()], 42.0);
+    }
+
+    @Test
+    public void testSetWeightColumn() {
+        GraphStore graphStore = GraphGenerator.generateTinyGraphStore();
+        Edge e = graphStore.getEdge("0");
+        e.setAttribute("weight", 42.0);
+        Assert.assertEquals(e.getWeight(), 42.0);
+    }
+
+    @Test(expectedExceptions = IllegalArgumentException.class)
+    public void testSetWeightColumnWrongType() {
+        GraphStore graphStore = GraphGenerator.generateTinyGraphStore();
+        Edge e = graphStore.getEdge("0");
+        e.setAttribute("weight", 42);
+    }
+
+    @Test
+    public void testRemoveWeightColumn() {
+        GraphStore graphStore = GraphGenerator.generateTinyGraphStore();
+        Edge e = graphStore.getEdge("0");
+        e.setWeight(42.0);
+        Assert.assertEquals(e.removeAttribute("weight"), 42.0);
+        Assert.assertEquals(e.getWeight(), GraphStoreConfiguration.DEFAULT_EDGE_WEIGHT);
+        e.setWeight(42.0);
+        e.setAttribute("weight", null);
+        Assert.assertEquals(e.getWeight(), GraphStoreConfiguration.DEFAULT_EDGE_WEIGHT);
+    }
+
+    @Test
     public void testGetDefaultTimestampWeight() {
         Configuration config = Configuration.builder().edgeWeightType(TimestampDoubleMap.class).build();
         GraphStore graphStore = GraphGenerator.generateTinyGraphStore(config);
