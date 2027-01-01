@@ -39,4 +39,22 @@ public interface GraphBridge {
      * @param nodes nodes to copy
      */
     public void copyNodes(Node[] nodes);
+
+    /**
+     * Copy the given nodes to the current graph store, with edge weights taken from <code>weightColumn</code>.
+     * <p>
+     * Same as {@link #copyNodes(Node[])}, except that each copied edge gets its value in <code>weightColumn</code> as
+     * its weight, instead of its weight in the source. An edge without a value in that column gets the default weight.
+     * The column itself is copied like any other column.
+     * <p>
+     * The source's edge weight type doesn't need to match this graph store's, which is how to change the edge weight
+     * type: create a graph model with the new type in its configuration, then copy the nodes with the column holding
+     * the new weights.
+     *
+     * @param nodes nodes to copy
+     * @param weightColumn edge column of the source graph store, with this graph store's edge weight type
+     * @throws IllegalArgumentException if <code>weightColumn</code> isn't an edge column of the source graph store or
+     *         doesn't have this graph store's edge weight type
+     */
+    public void copyNodes(Node[] nodes, Column weightColumn);
 }
