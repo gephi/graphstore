@@ -43,6 +43,19 @@ public class GraphBridgeImpl implements GraphBridge {
 
     @Override
     public void copyNodes(Node[] nodes) {
+        copy(nodes, null);
+    }
+
+    @Override
+    public void copyNodes(Node[] nodes, Column weightColumn) {
+        if (weightColumn == null) {
+            throw new NullPointerException();
+        }
+        copy(nodes, weightColumn);
+    }
+
+    // Copies the source's weights when weightColumn is null
+    private void copy(Node[] nodes, Column weightColumn) {
         if (nodes.length == 0) {
             return;
         }
@@ -57,7 +70,7 @@ public class GraphBridgeImpl implements GraphBridge {
         }
 
         // Verify compatibility
-        verifyCompatibility(sourceStore);
+        verifyCompatibility(sourceStore, weightColumn);
 
         // Verify edges and add to edges list
         Set<Integer> edgeTypeIds = new IntOpenHashSet();
@@ -146,7 +159,11 @@ public class GraphBridgeImpl implements GraphBridge {
                 copyTimeSet(edge, edgeCopy);
 
                 // Weight
-                copyEdgeWeight(edge, edgeCopy);
+                if (weightColumn != null) {
+                    copyEdgeWeight(edge, edgeCopy, weightColumn);
+                } else {
+                    copyEdgeWeight(edge, edgeCopy);
+                }
 
                 // Properties
                 if (store.configuration.isEnableEdgeProperties()) {
@@ -177,6 +194,22 @@ public class GraphBridgeImpl implements GraphBridge {
             }
         } else {
             edgeCopy.setWeight(edge.getWeight());
+        }
+    }
+
+    private void copyEdgeWeight(Edge edge, Edge edgeCopy, Column weightColumn) {
+        if (weightColumn.isDynamic()) {
+            for (Map.Entry entry : edge.getAttributes(weightColumn)) {
+                double weight = (Double) entry.getValue();
+                if (entry.getKey() instanceof Interval) {
+                    edgeCopy.setWeight(weight, (Interval) entry.getKey());
+                } else {
+                    edgeCopy.setWeight(weight, (Double) entry.getKey());
+                }
+            }
+        } else {
+            Object weight = edge.getAttribute(weightColumn);
+            edgeCopy.setWeight(weight != null ? (Double) weight : GraphStoreConfiguration.DEFAULT_EDGE_WEIGHT);
         }
     }
 
@@ -251,7 +284,7 @@ public class GraphBridgeImpl implements GraphBridge {
         }
     }
 
-    private void verifyCompatibility(GraphStore sourceStore) {
+    private void verifyCompatibility(GraphStore sourceStore, Column weightColumn) {
         // Verify configuration
         ConfigurationImpl destConfig = store.configuration;
         ConfigurationImpl sourceConfig = sourceStore.configuration;
@@ -274,10 +307,22 @@ public class GraphBridgeImpl implements GraphBridge {
                     .getEdgeIdType() + ", destination: " + destConfig.getEdgeIdType());
         }
 
-        // Edge weight type
-        if (!destConfig.getEdgeWeightType().equals(sourceConfig.getEdgeWeightType())) {
-            throw new RuntimeException("The edge weight type doesn't match, source: " + sourceConfig
-                    .getEdgeWeightType() + ", destination: " + destConfig.getEdgeWeightType());
+        // Edge weight type, or the type of the column the weights are taken from
+        if (weightColumn == null) {
+            if (!destConfig.getEdgeWeightType().equals(sourceConfig.getEdgeWeightType())) {
+                throw new RuntimeException("The edge weight type doesn't match, source: " + sourceConfig
+                        .getEdgeWeightType() + ", destination: " + destConfig.getEdgeWeightType());
+            }
+        } else {
+            if (sourceStore.edgeTable.getColumn(weightColumn.getId()) != weightColumn) {
+                throw new IllegalArgumentException(
+                        "The weight column '" + weightColumn.getId() + "' isn't an edge column of the source");
+            }
+            if (!destConfig.getEdgeWeightType().equals(weightColumn.getTypeClass())) {
+                throw new IllegalArgumentException("The weight column '" + weightColumn
+                        .getId() + "' type doesn't match the edge weight type, column: " + weightColumn
+                                .getTypeClass() + ", destination: " + destConfig.getEdgeWeightType());
+            }
         }
 
         // Edge label type

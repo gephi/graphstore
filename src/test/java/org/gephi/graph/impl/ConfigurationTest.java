@@ -263,6 +263,19 @@ public class ConfigurationTest {
     }
 
     @Test
+    public void testToBuilder() {
+        Configuration c1 = Configuration.builder().timeRepresentation(TimeRepresentation.INTERVAL)
+                .nodeIdType(Integer.class).enableObservers(false).build();
+        Configuration c2 = c1.toBuilder().edgeWeightType(IntervalDoubleMap.class).build();
+        Assert.assertEquals(c2.getEdgeWeightType(), IntervalDoubleMap.class);
+        Assert.assertEquals(c2.getTimeRepresentation(), TimeRepresentation.INTERVAL);
+        Assert.assertEquals(c2.getNodeIdType(), Integer.class);
+        Assert.assertFalse(c2.isEnableObservers());
+        Assert.assertEquals(c1.getEdgeWeightType(), Double.class);
+        Assert.assertEquals(c1.toBuilder().build(), c1);
+    }
+
+    @Test
     @SuppressWarnings("deprecation")
     public void testCopyDeprecated() {
         Configuration c1 = new Configuration();

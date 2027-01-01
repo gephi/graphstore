@@ -268,6 +268,91 @@ public class GraphBridgeTest {
     }
 
     @Test
+    public void testCopyWeightColumnTimestamp() {
+        GraphStore source = GraphGenerator.generateTinyGraphStore();
+        Column col = source.edgeTable.addColumn("foo", TimestampDoubleMap.class);
+        EdgeImpl e0 = source.getEdge("0");
+        e0.setAttribute(col, 42.0, 1.0);
+        e0.setAttribute(col, 5.0, 2.0);
+
+        Configuration config = Configuration.builder().edgeWeightType(TimestampDoubleMap.class).build();
+        GraphStore dest = new GraphModelImpl(config).store;
+        new GraphBridgeImpl(dest).copyNodes(source.getNodes().toArray(), col);
+
+        EdgeImpl edgeCopy = dest.getEdge("0");
+        Assert.assertEquals(edgeCopy.getWeight(1.0), 42.0);
+        Assert.assertEquals(edgeCopy.getWeight(2.0), 5.0);
+        Assert.assertEquals(edgeCopy.getAttribute("foo", 1.0), 42.0);
+    }
+
+    @Test
+    public void testCopyWeightColumnInterval() {
+        GraphStore source = GraphGenerator.generateTinyGraphStore(TimeRepresentation.INTERVAL);
+        Column col = source.edgeTable.addColumn("foo", IntervalDoubleMap.class);
+        EdgeImpl e0 = source.getEdge("0");
+        e0.setAttribute(col, 42.0, new Interval(1.0, 2.0));
+        e0.setAttribute(col, 5.0, new Interval(3.0, 4.0));
+
+        Configuration config = Configuration.builder().timeRepresentation(TimeRepresentation.INTERVAL)
+                .edgeWeightType(IntervalDoubleMap.class).build();
+        GraphStore dest = new GraphModelImpl(config).store;
+        new GraphBridgeImpl(dest).copyNodes(source.getNodes().toArray(), col);
+
+        EdgeImpl edgeCopy = dest.getEdge("0");
+        Assert.assertEquals(edgeCopy.getWeight(new Interval(1.0, 2.0)), 42.0);
+        Assert.assertEquals(edgeCopy.getWeight(new Interval(3.0, 4.0)), 5.0);
+    }
+
+    @Test
+    public void testCopyWeightColumnStatic() {
+        Configuration config = Configuration.builder().edgeWeightType(TimestampDoubleMap.class).build();
+        GraphStore source = GraphGenerator.generateTinyGraphStore(config);
+        Column col = source.edgeTable.addColumn("foo", Double.class);
+        source.getEdge("0").setAttribute(col, 42.0);
+
+        GraphStore dest = new GraphStore();
+        new GraphBridgeImpl(dest).copyNodes(source.getNodes().toArray(), col);
+
+        Assert.assertEquals(dest.getEdge("0").getWeight(), 42.0);
+    }
+
+    @Test
+    public void testCopyWeightColumnWithoutValue() {
+        GraphStore source = GraphGenerator.generateTinyGraphStore();
+        source.getEdge("0").setWeight(42.0);
+        Column col = source.edgeTable.addColumn("foo", Double.class);
+
+        GraphStore dest = new GraphStore();
+        new GraphBridgeImpl(dest).copyNodes(source.getNodes().toArray(), col);
+
+        Assert.assertEquals(dest.getEdge("0").getWeight(), GraphStoreConfiguration.DEFAULT_EDGE_WEIGHT);
+    }
+
+    @Test
+    public void testCopyWeightColumnWrongType() {
+        GraphStore source = GraphGenerator.generateTinyGraphStore();
+        Column col = source.edgeTable.addColumn("foo", TimestampDoubleMap.class);
+
+        GraphStore dest = new GraphStore();
+        Assert.assertThrows(IllegalArgumentException.class, () -> new GraphBridgeImpl(dest)
+                .copyNodes(source.getNodes().toArray(), col));
+        Assert.assertEquals(dest.getNodeCount(), 0);
+    }
+
+    @Test
+    public void testCopyWeightColumnOtherStore() {
+        GraphStore source = GraphGenerator.generateTinyGraphStore();
+        GraphStore other = GraphGenerator.generateTinyGraphStore();
+        Column col = other.edgeTable.addColumn("foo", Double.class);
+        source.edgeTable.addColumn("foo", Double.class);
+
+        GraphStore dest = new GraphStore();
+        Assert.assertThrows(IllegalArgumentException.class, () -> new GraphBridgeImpl(dest)
+                .copyNodes(source.getNodes().toArray(), col));
+        Assert.assertEquals(dest.getNodeCount(), 0);
+    }
+
+    @Test
     public void testCopyPartial() {
         GraphStore source = GraphGenerator.generateSmallMultiTypeGraphStore();
         Node[] nodes = Arrays.copyOf(source.getNodes().toArray(), 10);

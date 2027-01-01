@@ -69,6 +69,17 @@ public class Configuration {
     }
 
     /**
+     * Creates a new builder initialized with this configuration's values.
+     * <p>
+     * This configuration isn't changed by the builder.
+     *
+     * @return a new builder
+     */
+    public Builder toBuilder() {
+        return new Builder(delegate);
+    }
+
+    /**
      * Configuration builder.
      * <p>
      *
